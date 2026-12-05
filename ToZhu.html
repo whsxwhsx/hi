@@ -371,18 +371,39 @@ const hint = document.getElementById("hint");
 function inFullscreen() {
   return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
 }
+// 全屏时把屏幕转成横屏（安卓 Chrome 支持 screen.orientation.lock；
+// iOS 没有这个 API、桌面浏览器也不需要，都会静默失败，不影响别的功能）
+function lockLandscape() {
+  try {
+    const so = screen.orientation;
+    if (so && typeof so.lock === "function") {
+      const r = so.lock("landscape");
+      if (r && typeof r.catch === "function") r.catch(() => {});
+    }
+  } catch (e) {}
+}
+function unlockOrientation() {
+  try {
+    if (screen.orientation && typeof screen.orientation.unlock === "function") screen.orientation.unlock();
+  } catch (e) {}
+}
+
 document.getElementById("wrap").addEventListener("click", () => {
   const el = document.documentElement;
   if (inFullscreen()) {
     const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+    unlockOrientation();
     if (exit) { try { exit.call(document); } catch (e) {} }
   } else {
     const enter = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
     if (enter) {
       try {
         const r = enter.call(el);
-        if (r && typeof r.catch === "function") r.catch(() => {});
-      } catch (e) {}
+        if (r && typeof r.then === "function") r.then(lockLandscape, lockLandscape);
+        else lockLandscape();
+      } catch (e) { lockLandscape(); }
+    } else {
+      lockLandscape();
     }
   }
   hint.classList.add("gone");
@@ -390,6 +411,15 @@ document.getElementById("wrap").addEventListener("click", () => {
 setTimeout(() => hint.classList.add("gone"), 6000);
 window.addEventListener("resize", layout);
 window.addEventListener("orientationchange", () => setTimeout(layout, 200));
+// 进出全屏后屏幕尺寸变了，重排一次（有些浏览器不触发 resize）
+["fullscreenchange", "webkitfullscreenchange", "msfullscreenchange"].forEach((ev) =>
+  document.addEventListener(ev, () => setTimeout(layout, 250))
+);
+try {
+  if (screen.orientation && screen.orientation.addEventListener) {
+    screen.orientation.addEventListener("change", () => setTimeout(layout, 250));
+  }
+} catch (e) {}
 
 layout();
 requestAnimationFrame(frame);
