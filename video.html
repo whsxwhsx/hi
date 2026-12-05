@@ -433,7 +433,20 @@ function tryVideoFullscreen() {
         if (r && typeof r.catch === "function") r.catch(() => {});
       } catch (e) {}
     }
-    // 2. 兜底一：1.6 秒后仍没拿到画面，就撤掉视频别留黑屏
+    // 2. 已经在全屏里了 → 现在才有资格锁横屏（orientation.lock 要求先全屏）
+    const tryLock = () => {
+      try {
+        const so = screen.orientation;
+        if (so && typeof so.lock === "function") {
+          const r = so.lock("landscape");
+          if (r && typeof r.catch === "function") r.catch(() => {});
+        }
+      } catch (e) {}
+    };
+    tryLock();
+    [120, 400, 900, 1600, 2400].forEach((t) => setTimeout(tryLock, t));
+
+    // 3. 兜底一：1.6 秒后仍没拿到画面，就撤掉视频别留黑屏
     setTimeout(() => {
       if (!videoEl || videoEl.videoWidth > 0) return;
       try { videoEl.remove(); } catch (e) {}
