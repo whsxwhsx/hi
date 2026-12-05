@@ -28,6 +28,19 @@
     transition: opacity .8s ease;
   }
   #hint.gone { opacity: 0; }
+  #hint.wechat {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    color: rgba(255,255,255,.8); font-size: 13.5px;
+    text-shadow: 0 1px 4px rgba(0,0,0,.95), 0 0 12px rgba(0,0,0,.8);
+  }
+  #toast {
+    position: fixed; left: 50%; bottom: 16%; transform: translateX(-50%);
+    max-width: 82vw; padding: 10px 16px; border-radius: 12px;
+    background: rgba(20,20,20,.86); color: #f2f2f2; text-align: center;
+    font: 14px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    pointer-events: none; opacity: 0; transition: opacity .35s ease; z-index: 9;
+  }
+  #toast.show { opacity: 1; }
 </style>
 </head>
 <body>
@@ -36,6 +49,7 @@
   <canvas id="ov"></canvas>
 </div>
 <div id="hint">轻点画面进入全屏</div>
+<div id="toast"></div>
 <script>
 "use strict";
 
@@ -367,6 +381,20 @@ function frame(now) {
 
 // ==================== 交互 ====================
 const hint = document.getElementById("hint");
+const toastEl = document.getElementById("toast");
+// 微信内置浏览器（X5/XWeb）不支持 Fullscreen API，只能引导去系统浏览器打开
+const IS_WECHAT = /MicroMessenger/i.test(navigator.userAgent);
+let toastTimer = 0;
+function toast(msg, ms) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), ms || 3200);
+}
+if (IS_WECHAT) {
+  hint.textContent = "点右上角 ··· 用浏览器打开，就能全屏横屏";
+  hint.classList.add("wechat");
+}
 // 点一下：没全屏就进全屏，已经在全屏就退出来
 function inFullscreen() {
   return !!(document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement);
@@ -389,6 +417,11 @@ function unlockOrientation() {
 }
 
 document.getElementById("wrap").addEventListener("click", () => {
+  if (IS_WECHAT) {
+    hint.classList.add("gone");
+    toast("点右上角 ··· → 「在浏览器打开」，那里能全屏横屏看", 4200);
+    return;
+  }
   const el = document.documentElement;
   if (inFullscreen()) {
     const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
@@ -407,8 +440,18 @@ document.getElementById("wrap").addEventListener("click", () => {
     }
   }
   hint.classList.add("gone");
+  // 点了没进全屏：多半是微信内置浏览器，给一句提示
+  if (!inFullscreen()) {
+    setTimeout(() => {
+      if (!inFullscreen()) {
+        toast(IS_WECHAT
+          ? "微信不支持全屏画面：点右上角 ··· → 「在浏览器打开」"
+          : "这台设备的浏览器不支持全屏，可以换 Chrome / Safari 试试", 4200);
+      }
+    }, 900);
+  }
 });
-setTimeout(() => hint.classList.add("gone"), 6000);
+setTimeout(() => hint.classList.add("gone"), IS_WECHAT ? 9000 : 6000);
 window.addEventListener("resize", layout);
 window.addEventListener("orientationchange", () => setTimeout(layout, 200));
 // 进出全屏后屏幕尺寸变了，重排一次（有些浏览器不触发 resize）
